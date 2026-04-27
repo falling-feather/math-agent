@@ -157,25 +157,56 @@ class Orchestrator:
     def _one_iteration(self, it: int) -> list[Solution]:
         # 并行让 N 个建模手出方案
         solutions: list[Solution] = []
+        modeler_states: dict[str, str] = {m.agent_id: "pending" for m in self.modelers}
+        self._write_status({
+            "phase": "modeling", "iteration": it,
+            "modelers": modeler_states,
+        })
         with ThreadPoolExecutor(max_workers=len(self.modelers)) as pool:
             futures = {
-                pool.submit(
-                    self._propose_safe,
-                    m,
-                    it,
-                ): m
+                pool.submit(self._propose_safe, m, it): m
                 for m in self.modelers
             }
+            for m in self.modelers:
+                modeler_states[m.agent_id] = "running"
+            self._write_status({
+                "phase": "modeling", "iteration": it,
+                "modelers": modeler_states,
+            })
             for fut in as_completed(futures):
                 m = futures[fut]
                 try:
-                    solutions.append(fut.result())
+                    sol = fut.result()
+                    solutions.append(sol)
+                    modeler_states[m.agent_id] = "done"
+                    self._append_event({"type": "modeler_done", "iter": it, "agent": m.agent_id})
                 except Exception as e:
+                    modeler_states[m.agent_id] = f"failed: {e}"
                     print(f"[Modeler {m.agent_id}] 失败：{e}")
+                    self._append_event({"type": "modeler_failed", "iter": it, "agent": m.agent_id, "error": str(e)})
+                self._write_status({
+                    "phase": "modeling", "iteration": it,
+                    "modelers": modeler_states,
+                })
 
         # 串行评审（避免 critic 模型并发限流）
-        for sol in solutions:
+        self._write_status({
+            "phase": "reviewing", "iteration": it,
+            "modelers": modeler_states,
+            "reviewed": 0, "total_to_review": len(solutions),
+        })
+        for idx, sol in enumerate(solutions, 1):
             self._execute_and_review(sol)
+            self._append_event({
+                "type": "reviewed", "iter": it, "agent": sol.agent_id,
+                "score": sol.score, "verdict": sol.verdict,
+            })
+            self._write_status({
+                "phase": "reviewing", "iteration": it,
+                "modelers": modeler_states,
+                "reviewed": idx, "total_to_review": len(solutions),
+                "latest": {"agent_id": sol.agent_id, "score": sol.score, "verdict": sol.verdict},
+            })
             # 入经验池
             if sol.score is not None:
                 self.pool.add(Experience(
@@ -237,12 +268,21 @@ class Orchestrator:
         return (max(recent) - recent[0]) < self.cfg.min_delta
 
     def _write_status(self, payload: dict) -> None:
-        """\u5c06\u8fd0\u884c\u72b6\u6001\u5b9e\u65f6\u5199\u5165 status.json\uff0c\u4f9b\u524d\u7aef\u8f6e\u8be2\u3002"""
+        """将运行状态实时写入 status.json，供前端轮询。"""
         try:
             payload = {**payload, "ts": datetime.now().isoformat(timespec="seconds")}
             (self.run_dir / "status.json").write_text(
                 json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
             )
+        except Exception:
+            pass
+
+    def _append_event(self, event: dict) -> None:
+        """追加事件到 events.jsonl（供前端增量读）。"""
+        try:
+            event = {**event, "ts": datetime.now().isoformat(timespec="seconds")}
+            with (self.run_dir / "events.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(event, ensure_ascii=False) + "\n")
         except Exception:
             pass
 

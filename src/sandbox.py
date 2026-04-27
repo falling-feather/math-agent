@@ -45,6 +45,7 @@ def run_code(code: str, *, timeout: int = 30, workdir: str | None = None) -> Exe
     沙箱会自动以 JSON 形式回传。
     """
     work = workdir or tempfile.mkdtemp(prefix="mathagent_")
+    work = os.path.abspath(work)
     os.makedirs(work, exist_ok=True)
     script_path = os.path.join(work, "solution.py")
 

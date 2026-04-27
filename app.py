@@ -170,8 +170,6 @@ st.caption(f"当前 run：`{run_dir}`")
 
 # 自动刷新
 auto_refresh = st.checkbox("自动刷新 (1.5s)", value=True)
-if auto_refresh:
-    st.html("<meta http-equiv='refresh' content='1.5'>")
 
 col1, col2 = st.columns([2, 1])
 
@@ -181,10 +179,27 @@ with col1:
     if status_path.exists():
         status = json.loads(status_path.read_text(encoding="utf-8"))
         st.subheader("📊 当前状态")
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         c1.metric("阶段", status.get("phase", "?"))
         c2.metric("轮次", status.get("iteration", "-"))
-        c3.metric("全局最佳", status.get("global_best_score") or "-")
+        c3.metric("全局最高", status.get("global_best_score") or "-")
+        c4.metric("本轮最高", status.get("iter_best", "-"))
+
+        # modelers 实时状态
+        if status.get("modelers"):
+            st.markdown("**🧠 建模手状态**")
+            ms_cols = st.columns(len(status["modelers"]))
+            for i, (mid, st_str) in enumerate(status["modelers"].items()):
+                emoji = {"pending": "⏳", "running": "🔄", "done": "✅"}.get(
+                    st_str, "❌" if st_str.startswith("failed") else "❓"
+                )
+                ms_cols[i].markdown(f"{emoji} `{mid}`<br/>{st_str}", unsafe_allow_html=True)
+
+        # 评审进度
+        if status.get("phase") == "reviewing":
+            total = status.get("total_to_review", 1) or 1
+            done = status.get("reviewed", 0)
+            st.progress(done / total, text=f"评审中 {done}/{total}")
 
     # 错误日志
     err = run_dir / "error.log"
@@ -251,6 +266,34 @@ with col2:
         st.info("当前无待审查项")
 
     st.divider()
+    st.subheader("� 事件流")
+    events_path = run_dir / "events.jsonl"
+    if events_path.exists():
+        lines = events_path.read_text(encoding="utf-8").strip().splitlines()[-20:]
+        for line in reversed(lines):
+            try:
+                ev = json.loads(line)
+                ts = ev.get("ts", "")[-8:]
+                t = ev.get("type", "?")
+                rest = {k: v for k, v in ev.items() if k not in ("ts", "type")}
+                emoji = {"modeler_done": "✅", "modeler_failed": "❌", "reviewed": "📝"}.get(t, "•")
+                st.caption(f"{emoji} `{ts}` **{t}** {rest}")
+            except Exception:
+                pass
+
+    st.divider()
     st.subheader("📁 文件")
     for f in sorted(run_dir.iterdir()):
         st.caption(f.name)
+
+# 放在最后实现轮询
+if auto_refresh:
+    final_status = {}
+    if status_path.exists():
+        try:
+            final_status = json.loads(status_path.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    if final_status.get("phase") != "done":
+        time.sleep(1.5)
+        st.rerun()
