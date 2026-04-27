@@ -160,7 +160,18 @@ with st.sidebar:
 
 
 # ---------- 主区：实时进度 ----------
+RUNS_ROOT = Path(__file__).parent / "runs"
 run_dir_str = st.session_state.get("run_dir")
+# 若用户未选择，默认展示最新 run（便于直接查看历史）
+if not run_dir_str and RUNS_ROOT.exists():
+    latest = sorted(
+        [p for p in RUNS_ROOT.iterdir() if p.is_dir()],
+        key=lambda p: p.name, reverse=True,
+    )
+    if latest:
+        run_dir_str = str(latest[0])
+        st.session_state["run_dir"] = run_dir_str
+
 if not run_dir_str:
     st.info("👈 在左侧填好题目并点击「启动新一轮」")
     st.stop()
@@ -266,7 +277,7 @@ with col2:
         st.info("当前无待审查项")
 
     st.divider()
-    st.subheader("� 事件流")
+    st.subheader("📜 事件流")
     events_path = run_dir / "events.jsonl"
     if events_path.exists():
         lines = events_path.read_text(encoding="utf-8").strip().splitlines()[-20:]
