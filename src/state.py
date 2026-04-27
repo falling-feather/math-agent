@@ -14,7 +14,7 @@ class ProblemSpec:
     data_path: str | None = None   # 数据文件路径（沙箱可读）
     task_type_hint: str = "auto"   # regression / optimization / evaluation / mechanistic / combinatorial / auto
     extra_constraints: str = ""    # 额外约束，例如"必须用某算法"
-
+    plan: dict | None = None       # Planner 输出的方向路线（iter1 之前填充）
 
 @dataclass
 class Solution:

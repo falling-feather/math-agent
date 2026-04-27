@@ -10,11 +10,21 @@ from .state import ProblemSpec, Solution
 
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
+KB_DIR = Path(__file__).parent / "kb"
 
 
 def _load_prompt(name: str) -> str:
     path = PROMPTS_DIR / f"{name}.md"
     return path.read_text(encoding="utf-8")
+
+
+def _load_kb(name: str = "cumcm") -> str:
+    """加载知识库 markdown。丢失时返回空串，不障碍运行。"""
+    path = KB_DIR / f"{name}.md"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+_KB_CUMCM = _load_kb("cumcm")
 
 
 def _format_problem(problem: ProblemSpec) -> str:
@@ -32,7 +42,35 @@ def _format_problem(problem: ProblemSpec) -> str:
         parts += ["", "## 额外约束", problem.extra_constraints]
     if problem.task_type_hint and problem.task_type_hint != "auto":
         parts += ["", f"## 题型提示\n{problem.task_type_hint}"]
+    if problem.plan:
+        parts += [
+            "",
+            "## <PLAN> 顶层架构师制定的本轮主攻方向",
+            "```json",
+            json.dumps(problem.plan, ensure_ascii=False, indent=2),
+            "```",
+            "请在你的专长范围内，优先服务于 plan.focus_route_id；如你被点名为 focus主力，务必交出最高质量方案。",
+        ]
     return "\n".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Planner — 方向官（在 iter1 之前跑一次，输出题目分解 + 推荐路线）
+# ---------------------------------------------------------------------------
+
+class PlannerAgent:
+    """\u9876\u5c42\u67b6\u6784\u5e08\uff1a\u4e3a\u5efa\u6a21\u624b\u51fa\u5de5\u524d\u7ed8\u5236\u8def\u7ebf\u56fe\u3002"""
+
+    def __init__(self, client: LLMClient):
+        self.client = client
+        self.system = _load_prompt("planner")
+
+    def plan(self, problem: ProblemSpec) -> dict:
+        user_msg = (
+            _format_problem(problem)
+            + "\n\n请按系统提示输出严格 JSON 的方向规划。"
+        )
+        return self.client.chat_json(self.system, user_msg, temperature=0.4)
 
 
 # ---------------------------------------------------------------------------
@@ -41,9 +79,11 @@ def _format_problem(problem: ProblemSpec) -> str:
 
 class ModelerAgent:
     APPROACH_PROMPTS = {
-        "optimization":   "modeler_optim",
-        "statistical_ml": "modeler_stat",
-        "mechanistic":    "modeler_mech",
+        "optimization":     "modeler_optim",
+        "statistical_ml":   "modeler_stat",
+        "mechanistic":      "modeler_mech",
+        "graph_simulation": "modeler_graph",
+        "metaheuristic":    "modeler_meta",
     }
 
     def __init__(self, agent_id: str, approach: str, client: LLMClient):
@@ -52,7 +92,12 @@ class ModelerAgent:
         self.agent_id = agent_id
         self.approach = approach
         self.client = client
-        self.system = _load_prompt(self.APPROACH_PROMPTS[approach])
+        base = _load_prompt(self.APPROACH_PROMPTS[approach])
+        # 知识库注入到 system 末尾
+        if _KB_CUMCM:
+            self.system = base + "\n\n---\n\n# 附录：数学建模速查知识库\n" + _KB_CUMCM
+        else:
+            self.system = base
 
     def propose(
         self,

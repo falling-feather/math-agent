@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 # 简易 .env 加载（避免强依赖 python-dotenv）
@@ -25,15 +26,24 @@ def _load_dotenv(path: str = ".env") -> None:
 
 _load_dotenv()
 
-from src.agents import CriticAgent, DistillerAgent, ModelerAgent, PaperWriterAgent
+from src.agents import CriticAgent, DistillerAgent, ModelerAgent, PaperWriterAgent, PlannerAgent
 from src.config import OrchestratorConfig, list_available_models, resolve_role_binding
 from src.llm_client import LLMClient
-from src.orchestrator import Orchestrator
+from src.orchestrator import Orchestrator, HOOK_CONTINUE, HOOK_STOP
 from src.state import ProblemSpec
 
 
-def build_default_team() -> tuple[list[ModelerAgent], CriticAgent, DistillerAgent, PaperWriterAgent]:
-    """根据当前可用 API key 自动绑定角色并组装队伍。"""
+Team = tuple[
+    PlannerAgent,
+    list[ModelerAgent],
+    CriticAgent,
+    DistillerAgent,
+    PaperWriterAgent,
+]
+
+
+def build_default_team() -> Team:
+    """根据当前可用 API key 自动绑定角色并组装队伍（planner + 5 modelers + critic + distiller + paper）。"""
     avail = list_available_models()
     if not avail:
         raise RuntimeError(
@@ -47,15 +57,18 @@ def build_default_team() -> tuple[list[ModelerAgent], CriticAgent, DistillerAgen
     for role, spec in bind.items():
         print(f"  - {role:15s} -> {spec.name} ({spec.model})")
 
+    planner = PlannerAgent(LLMClient(bind["planner"]))
     modelers = [
-        ModelerAgent("M1_optim", "optimization",   LLMClient(bind["modeler_optim"])),
-        ModelerAgent("M2_stat",  "statistical_ml", LLMClient(bind["modeler_stat"])),
-        ModelerAgent("M3_mech",  "mechanistic",    LLMClient(bind["modeler_mech"])),
+        ModelerAgent("M1_optim", "optimization",     LLMClient(bind["modeler_optim"])),
+        ModelerAgent("M2_stat",  "statistical_ml",   LLMClient(bind["modeler_stat"])),
+        ModelerAgent("M3_mech",  "mechanistic",      LLMClient(bind["modeler_mech"])),
+        ModelerAgent("M4_graph", "graph_simulation", LLMClient(bind["modeler_graph"])),
+        ModelerAgent("M5_meta",  "metaheuristic",    LLMClient(bind["modeler_meta"])),
     ]
     critic = CriticAgent(LLMClient(bind["critic"]))
     distiller = DistillerAgent(LLMClient(bind["distiller"]))
     paper_writer = PaperWriterAgent(LLMClient(bind["paper_writer"]))
-    return modelers, critic, distiller, paper_writer
+    return planner, modelers, critic, distiller, paper_writer
 
 
 def demo_problem() -> ProblemSpec:
@@ -83,17 +96,62 @@ def demo_problem() -> ProblemSpec:
     )
 
 
+def make_cli_review_hook(timeout_sec: int = 30):
+    """CLI 人工干预：轮间提示是否中止，超时自动继续。Windows 上用 msvcrt。"""
+    import sys
+    try:
+        import msvcrt  # type: ignore
+    except ImportError:
+        msvcrt = None  # 非 Windows
+
+    def hook(it: int, status: dict) -> str:
+        print(
+            f"\n[人工复审] iter={it} 本轮最高={status['iter_best']:.1f} "
+            f"全局最高={status['global_best']}\n"
+            f"  按 [s] 提前终止；按任意键 或 {timeout_sec}s 超时 → 继续下一轮 ..."
+        )
+        if msvcrt is None:
+            print("  [非 Windows 环境跳过交互]")
+            return HOOK_CONTINUE
+        deadline = time.time() + timeout_sec
+        while time.time() < deadline:
+            if msvcrt.kbhit():
+                ch = msvcrt.getwch()
+                if ch.lower() == "s":
+                    print("  -> 接收到中止信号")
+                    return HOOK_STOP
+                else:
+                    return HOOK_CONTINUE
+            time.sleep(0.1)
+        return HOOK_CONTINUE
+
+    return hook
+
+
 def main() -> None:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-hil", action="store_true", help="禁用人工中期审查")
+    parser.add_argument("--no-planner", action="store_true", help="禁用 Planner")
+    parser.add_argument("--max-iter", type=int, default=3)
+    parser.add_argument("--hil-timeout", type=int, default=20)
+    args = parser.parse_args()
+
     problem = demo_problem()
-    modelers, critic, distiller, paper_writer = build_default_team()
+    planner, modelers, critic, distiller, paper_writer = build_default_team()
     cfg = OrchestratorConfig(
-        max_iterations=3,
+        max_iterations=args.max_iter,
         target_score=85.0,
         patience=2,
         min_delta=2.0,
         sandbox_timeout_sec=45,
     )
-    orch = Orchestrator(problem, modelers, critic, distiller, cfg)
+    review_hook = None if args.no_hil else make_cli_review_hook(args.hil_timeout)
+    orch = Orchestrator(
+        problem, modelers, critic, distiller, cfg,
+        planner=(None if args.no_planner else planner),
+        review_hook=review_hook,
+    )
     report = orch.run()
     print("\n=== 最终报告 ===")
     print(report.summary())

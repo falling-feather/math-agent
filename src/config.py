@@ -151,26 +151,34 @@ ALL_MODELS: dict[str, ModelSpec] = {
 
 # 静态首选顺序：每个角色按列表顺序找到第一个 is_available 的即采用。
 ROLE_PREFERENCE: dict[str, list[ModelSpec]] = {
-    "modeler_optim": [DEEPSEEK_V3, CLAUDE_OPUS, CLAUDE_SONNET, QWEN_MAX, KIMI],
-    "modeler_stat":  [DEEPSEEK_V3, CLAUDE_SONNET, CLAUDE_OPUS, QWEN_MAX, KIMI],
-    # 推理重型角色：优先 v4-pro / R1 / Opus
-    "modeler_mech":  [DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
-    "critic":        [DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
-    # 蒸馏角色：要便宜
-    "distiller":     [DEEPSEEK_V3, CLAUDE_SONNET, KIMI, QWEN_MAX, CLAUDE_OPUS],
-    # 论文写手：要长 context + 文风稳定
-    "paper_writer":  [DEEPSEEK_PRO, CLAUDE_OPUS, DEEPSEEK_V3, CLAUDE_SONNET, QWEN_MAX, KIMI],
+    # 方向官：需要高质量推理→默认 pro-think
+    "planner":         [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    # 5 个建模手：全部默认 deepseek-pro-think（思考模式）
+    "modeler_optim":   [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    "modeler_stat":    [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    "modeler_mech":    [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    "modeler_graph":   [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    "modeler_meta":    [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    # 评审：严谨，也用 pro-think
+    "critic":          [DEEPSEEK_PRO_THINK, DEEPSEEK_PRO, DEEPSEEK_R1, CLAUDE_OPUS, DEEPSEEK_V3, QWEN_MAX, KIMI],
+    # 蒸馏：便宜快模型即可
+    "distiller":       [DEEPSEEK_V3, CLAUDE_SONNET, KIMI, QWEN_MAX, CLAUDE_OPUS],
+    # 论文写手：文风稳定 + 长 context
+    "paper_writer":    [DEEPSEEK_PRO, CLAUDE_OPUS, DEEPSEEK_V3, CLAUDE_SONNET, QWEN_MAX, KIMI],
 }
 
 
 # 环境变量覆盖：例如 CRITIC_MODEL=claude-opus 强制 critic 用 claude-opus
 ROLE_ENV_OVERRIDE = {
-    "modeler_optim": "MODELER_OPTIM_MODEL",
-    "modeler_stat":  "MODELER_STAT_MODEL",
-    "modeler_mech":  "MODELER_MECH_MODEL",
-    "critic":        "CRITIC_MODEL",
-    "distiller":     "DISTILLER_MODEL",
-    "paper_writer":  "PAPER_WRITER_MODEL",
+    "planner":         "PLANNER_MODEL",
+    "modeler_optim":   "MODELER_OPTIM_MODEL",
+    "modeler_stat":    "MODELER_STAT_MODEL",
+    "modeler_mech":    "MODELER_MECH_MODEL",
+    "modeler_graph":   "MODELER_GRAPH_MODEL",
+    "modeler_meta":    "MODELER_META_MODEL",
+    "critic":          "CRITIC_MODEL",
+    "distiller":       "DISTILLER_MODEL",
+    "paper_writer":    "PAPER_WRITER_MODEL",
 }
 
 

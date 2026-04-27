@@ -1,4 +1,4 @@
-"""龟兔赛跑式调度器：并行建模 → 评审 → 蒸馏 → 注入下一轮。"""
+"""龟兔赛跑式调度器：[planner] → 并行建模 → 评审 → 蒸馏 → 注入下一轮。"""
 from __future__ import annotations
 
 import json
@@ -8,11 +8,19 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
-from .agents import CriticAgent, DistillerAgent, ModelerAgent
+from .agents import CriticAgent, DistillerAgent, ModelerAgent, PlannerAgent
 from .config import OrchestratorConfig
 from .sandbox import run_code
 from .state import Experience, ExperiencePool, ProblemSpec, RunReport, Solution
+
+
+# Hook 信号
+HOOK_CONTINUE = "continue"
+HOOK_STOP = "stop"
+
+ReviewHook = Callable[[int, dict], str]  # (iteration, status_dict) -> "continue"|"stop"
 
 
 class Orchestrator:
@@ -23,17 +31,23 @@ class Orchestrator:
         critic: CriticAgent,
         distiller: DistillerAgent,
         config: OrchestratorConfig | None = None,
+        *,
+        planner: PlannerAgent | None = None,
+        review_hook: ReviewHook | None = None,
     ):
         self.problem = problem
         self.modelers = modelers
         self.critic = critic
         self.distiller = distiller
+        self.planner = planner
+        self.review_hook = review_hook
         self.cfg = config or OrchestratorConfig()
         self.pool = ExperiencePool()
         self.history: list[Solution] = []
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.run_dir = Path(self.cfg.workdir) / ts
         self.run_dir.mkdir(parents=True, exist_ok=True)
+        self._write_status({"phase": "init", "run_dir": str(self.run_dir)})
 
     # ------------------------------------------------------------------
     # 主循环
@@ -44,8 +58,26 @@ class Orchestrator:
         stop_reason = "reached_max_iterations"
         global_best: Solution | None = None  # 跨轮最佳
 
+        # 阶段 0：Planner 只在开始跑一次
+        if self.planner is not None and self.problem.plan is None:
+            self._write_status({"phase": "planning"})
+            print(f"\n{'=' * 60}\n[Planner] 正在制定建模路线 ...\n{'=' * 60}")
+            try:
+                plan = self.planner.plan(self.problem)
+                self.problem.plan = plan
+                (self.run_dir / "plan.json").write_text(
+                    json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+                print(f"[Planner] focus={plan.get('focus_route_id')}  routes={len(plan.get('candidate_routes', []))}")
+            except Exception as e:
+                print(f"[Planner] 失败，降级为无 plan 模式：{e}")
+
         for it in range(1, self.cfg.max_iterations + 1):
             print(f"\n{'=' * 60}\n[Iter {it}/{self.cfg.max_iterations}] 开始\n{'=' * 60}")
+            self._write_status({
+                "phase": "iter_start", "iteration": it,
+                "global_best_score": (global_best.score if global_best else None),
+            })
             iter_solutions = self._one_iteration(it)
             self.history.extend(iter_solutions)
 
@@ -60,6 +92,32 @@ class Orchestrator:
             else:
                 print(f"[Iter {it}] 本轮最高分 = {best:.1f}  (未超过全局最佳 {(global_best.score if global_best else 0):.1f})")
 
+            self._write_status({
+                "phase": "iter_done", "iteration": it,
+                "iter_best": best,
+                "global_best_score": (global_best.score if global_best else None),
+                "global_best_agent": (global_best.agent_id if global_best else None),
+                "history_len": len(self.history),
+            })
+
+            # 人工中期复审（可选）
+            if self.review_hook is not None:
+                try:
+                    decision = self.review_hook(it, {
+                        "iter_best": best,
+                        "global_best": (global_best.score if global_best else None),
+                        "solutions": [
+                            {"agent_id": s.agent_id, "approach": s.approach,
+                             "score": s.score, "verdict": s.verdict}
+                            for s in iter_solutions
+                        ],
+                    })
+                    if decision == HOOK_STOP:
+                        stop_reason = f"human_stopped_at_iter_{it}"
+                        break
+                except Exception as e:
+                    print(f"[ReviewHook] 异常忽略：{e}")
+
             # 终止判据 1：达到目标
             if (global_best.score if global_best else 0) >= self.cfg.target_score:
                 stop_reason = f"hit_target_score({global_best.score:.1f}>={self.cfg.target_score})"
@@ -71,6 +129,7 @@ class Orchestrator:
                 break
 
             # 蒸馏：为下一轮准备经验（明确告知全局最佳应被保留）
+            self._write_status({"phase": "distilling", "iteration": it})
             self.pool.distilled_summary = self.distiller.distill(
                 self.history, global_best=global_best,
             )
@@ -85,6 +144,10 @@ class Orchestrator:
             stop_reason=stop_reason,
         )
         self._dump_report(report)
+        self._write_status({
+            "phase": "done", "stop_reason": stop_reason,
+            "best_score": (global_best.score if global_best else None),
+        })
         return report
 
     # ------------------------------------------------------------------
@@ -172,6 +235,16 @@ class Orchestrator:
             return False
         recent = best_per_iter[-(self.cfg.patience + 1):]
         return (max(recent) - recent[0]) < self.cfg.min_delta
+
+    def _write_status(self, payload: dict) -> None:
+        """\u5c06\u8fd0\u884c\u72b6\u6001\u5b9e\u65f6\u5199\u5165 status.json\uff0c\u4f9b\u524d\u7aef\u8f6e\u8be2\u3002"""
+        try:
+            payload = {**payload, "ts": datetime.now().isoformat(timespec="seconds")}
+            (self.run_dir / "status.json").write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except Exception:
+            pass
 
     def _dump_iter(self, it: int, sols: list[Solution]) -> None:
         path = self.run_dir / f"iter{it}_solutions.json"
