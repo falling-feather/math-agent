@@ -1,0 +1,47 @@
+\contentsline {section}{\numberline {1}问题理解与建模思路}{3}{section.1}%
+\contentsline {subsection}{\numberline {1.1}研究背景与现实意义}{3}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}文献检索与定位}{3}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}题目要素的形式化抽取}{4}{subsection.1.3}%
+\contentsline {subsection}{\numberline {1.4}为什么这是 Min-Max $k$-中国邮递员问题（$k$-CPP）}{4}{subsection.1.4}%
+\contentsline {subsection}{\numberline {1.5}形式化模型}{5}{subsection.1.5}%
+\contentsline {subsection}{\numberline {1.6}问题复杂度与可解性评估}{5}{subsection.1.6}%
+\contentsline {subsection}{\numberline {1.7}建模假设与适用边界}{5}{subsection.1.7}%
+\contentsline {section}{\numberline {2}建筑图的代码实现}{6}{section.2}%
+\contentsline {subsection}{\numberline {2.1}数据结构 \texttt {Node / Edge / Building}}{6}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}三个场景的几何构造}{7}{subsection.2.2}%
+\contentsline {section}{\numberline {3}求解算法}{7}{section.3}%
+\contentsline {subsection}{\numberline {3.1}算法总览与设计哲学}{7}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}两阶段分解}{8}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Dijkstra 与全源距离矩阵 $D$}{8}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Held--Karp 位掩码 DP（开放路径 TSP）}{9}{subsection.3.4}%
+\contentsline {paragraph}{状态与转移。}{9}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}外层精确枚举 \texttt {exact\_min\_max}}{10}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}外层模拟退火 \texttt {sa\_min\_max}}{11}{subsection.3.6}%
+\contentsline {subsection}{\numberline {3.7}起始出口的最优选择}{12}{subsection.3.7}%
+\contentsline {section}{\numberline {4}离散事件仿真器：交叉验证}{12}{section.4}%
+\contentsline {subsection}{\numberline {4.1}动机}{12}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}为什么必须做独立仿真验证}{12}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}物理路径展开 \texttt {expand\_route}}{13}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}主循环}{13}{subsection.4.4}%
+\contentsline {section}{\numberline {5}扩展模型：烟雾、优先级、通信延迟}{14}{section.5}%
+\contentsline {subsection}{\numberline {5.1}时变烟雾导致的速度衰减}{14}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}高优先房间（软约束）}{14}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}通信延迟}{15}{subsection.5.3}%
+\contentsline {subsection}{\numberline {5.4}扩展模型在求解管线中的统一接口}{15}{subsection.5.4}%
+\contentsline {section}{\numberline {6}数值结果}{15}{section.6}%
+\contentsline {subsection}{\numberline {6.1}实验设置与统一参数}{15}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}场景 A：单层办公楼}{16}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}场景 B：3 层教学楼（24 间教室）}{17}{subsection.6.3}%
+\contentsline {paragraph}{现象解读：层与层之间的"楼梯惩罚"}{17}{table.caption.7}%
+\contentsline {paragraph}{算法尺度感知}{17}{table.caption.7}%
+\contentsline {subsection}{\numberline {6.4}场景 C：多功能综合体}{17}{subsection.6.4}%
+\contentsline {paragraph}{现象解读：异质顶点权诱导的次优拓扑}{18}{figure.caption.11}%
+\contentsline {subsection}{\numberline {6.5}交叉验证}{19}{subsection.6.5}%
+\contentsline {section}{\numberline {7}讨论与工程建议}{19}{section.7}%
+\contentsline {subsection}{\numberline {7.1}救援者数量 $K$ 的"肘部"现象}{19}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}烟雾、ASET 与 RSET 的耦合}{19}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}传感器与 BIM 改进}{20}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}模型局限与改进方向}{20}{subsection.7.4}%
+\contentsline {subsection}{\numberline {7.5}在线滚动求解的伪代码草案}{20}{subsection.7.5}%
+\contentsline {section}{\numberline {8}结论}{20}{section.8}%
+\contentsline {section}{\numberline {9}可复现性}{21}{section.9}%
