@@ -1,115 +1,106 @@
-# Math-Agent — 龟兔赛跑式数学建模 Agent 框架
+# Math-Agent
 
-> 多智能体协作完成数学建模赛题：3 个建模手并行 → 评审打分 → 经验蒸馏 → 注入下一轮迭代。
+这是一个给数学建模用户直接使用的网页工作台。
 
-## 核心特性
+如果你是普通用户，下载整个项目目录后，通常只需要两步：
 
-- **强制范式分离**：Modeler #1（优化）/ #2（统计-ML）/ #3（机理）prompt 互斥，避免多 agent 退化为单 agent
-- **评审跑代码**：Critic 通过 Python 沙箱执行建模手代码，用真实数值（R²、目标函数值、约束满足度）打分
-- **结构化 Rubric**：100 分制按题型自适应，详见 [docs/rubric.md](docs/rubric.md)
-- **经验池带成功度量**：Distiller 蒸馏时区分成功/失败案例，避免污染下一轮
-- **三重自动停机**：达到目标分 / 累计无提升 / 达到最大迭代
-- **OpenAI 兼容**：DeepSeek / 通义 / Kimi / 智谱 全部支持
+1. 双击 [一键构建.bat](一键构建.bat)
+2. 双击 [一键启动.bat](一键启动.bat)
 
-## 目录
+然后浏览器就会打开工作台页面，你可以直接发题、上传数据、查看方案和下载结果。
 
-```
-math-ageht/
-├── docs/
-│   ├── architecture.md       # 架构与选型决策（必读）
-│   └── rubric.md             # Critic 评审细则
-├── src/
-│   ├── prompts/              # 5 个 agent 的 system prompt
-│   │   ├── modeler_optim.md
-│   │   ├── modeler_stat.md
-│   │   ├── modeler_mech.md
-│   │   ├── critic.md
-│   │   └── distiller.md
-│   ├── config.py             # 模型登记 + 调度参数
-│   ├── llm_client.py         # OpenAI 兼容客户端 + 重试
-│   ├── sandbox.py            # 子进程代码执行
-│   ├── state.py              # ProblemSpec / Solution / ExperiencePool
-│   ├── agents.py             # ModelerAgent / CriticAgent / DistillerAgent
-│   └── orchestrator.py       # 主调度循环
-├── run.py                    # 演示入口
-├── requirements.txt
-└── .env.example
-```
+## 这是什么
 
-## 快速开始（Windows / PowerShell）
+它不是单纯命令行脚本，而是一个可交互的 Streamlit 工作台。
 
-```powershell
-# 1. 创建 venv（建议 Python 3.11/3.12，避免 3.14 缺 wheel）
-py -3.11 -m venv .venv
-& ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
+你可以用它：
+- 拖入题目文稿，自动提取文本
+- 上传数据文件
+- 设置最大轮数和目标分数
+- 启动建模任务
+- 查看方案详情、论文预览和文件下载
 
-# 2. 配置 API key
-Copy-Item .env.example .env
-# 编辑 .env，至少填入 DEEPSEEK_API_KEY 或 ANTHROPIC_API_KEY
+## 适合谁
 
-# 3. 自检（扫描 key + 解析角色绑定 + 连通性测试）
-& ".\.venv\Scripts\python.exe" -m src.doctor
+适合这两类人：
+- 想直接用网页界面完成数学建模任务的人
+- 不想手动敲 Python 命令、只想双击脚本启动的人
 
-# 4. 跑 demo
-& ".\.venv\Scripts\python.exe" run.py
-```
+如果你想看项目结构、CLI、自检脚本、输出文件说明等进阶内容，请看 [docs/advanced-usage.md](docs/advanced-usage.md)。
 
-## 自动适配规则
+## 最快上手
 
-启动时框架会：
-1. 扫描 `DEEPSEEK_API_KEY` / `ANTHROPIC_API_KEY` / `DASHSCOPE_API_KEY` / `MOONSHOT_API_KEY` 等环境变量
-2. 按 [src/config.py](src/config.py) 中 `ROLE_PREFERENCE` 为每个角色挑选第一个可用模型
-3. 若设置了 `CRITIC_MODEL=claude-opus` 等环境变量，则强制覆盖
+### Windows 用户
 
-**只配置 DeepSeek**：5 个角色全部走 DeepSeek（V3 + R1 推理）。  
-**DeepSeek + Claude Opus**：建模手用 DeepSeek，Critic / 机理派会自动切到 Opus。  
-**只配置 Claude**：5 个角色全部走 Claude（Opus + Sonnet）。
+1. 双击 [一键构建.bat](一键构建.bat)
 
-运行结果会写入 `runs/<时间戳>/`：
-- `iter{N}_solutions.json`：每轮 3 个方案 + 评审 + 沙箱执行结果
-- `iter{N}_distilled.md`：当轮蒸馏出的经验，会自动注入下一轮
-- `best_solution.py`：全局最高分的可执行代码
-- `final_report.json`：最终报告
+它会自动：
+- 创建 `.venv`
+- 安装依赖
+- 在缺少 `.env` 时，从 `.env.example` 自动生成一份
 
-## 用在你自己的题目上
+2. 双击 [一键启动.bat](一键启动.bat)
 
-修改 `run.py` 中的 `demo_problem()`，把题面、数据说明、数据路径替换为你的赛题即可。
+它会自动：
+- 启动网页工作台
+- 打开浏览器到 `http://localhost:8501`
 
-```python
-problem = ProblemSpec(
-    title="2024 国赛 X 题",
-    description="<完整题面>",
-    data_description="<数据字段说明>",
-    data_path="data/2024_X.xlsx",          # 沙箱可读
-    task_type_hint="optimization",         # 帮助 critic 选 rubric 子表
-)
-```
+## 如果我不写 .env 会怎样
 
-## 让建模手代码被正确评分的协议
+通常也能先用。
 
-代码末尾构造一个名为 `RESULT` 的 dict，沙箱会自动捕获并喂给 Critic：
+默认逻辑是：
+- 如果有 `.env`，优先读取 `.env`
+- 如果没有 `.env`，会回退读取 `.env.example`
+- 一键构建和一键启动都会在缺少 `.env` 时自动复制 `.env.example`
 
-```python
-# ... 你的建模代码 ...
-RESULT = {
-    "R2": float(r2_score(y_test, y_pred)),
-    "MAPE": float(mean_absolute_percentage_error(y_test, y_pred)),
-    "test_size": len(y_test),
-}
-```
+也就是说，普通用户一般不需要先手动写 `.env`，就能先把页面跑起来。
 
-## 已知限制
+## 网页里能做什么
 
-- **沙箱不抗恶意代码**，仅靠子进程隔离 + 超时；只用来跑自家 LLM 生成的代码。
-- **不联网**：建模代码不能调用网络资源；如需联网，需自行扩展沙箱。
-- **「90% 拟合度」目标只对回归类有效**；其他题型按 [docs/rubric.md](docs/rubric.md) 中的对应指标判定。
-- **Token 成本可观**：默认配置一次完整运行约 50k–150k tokens；建议 DeepSeek（最便宜）。
-- **GitHub Copilot 不能直接当后端**：Copilot 没有可编程 API，本框架仅以 Copilot 作为开发期助手；运行时调用国产 API。
+左侧工具区可以：
+- 拖入题目文稿
+- 上传数据文件
+- 设置轮数、目标分数和复审方式
+- 切换历史任务
+- 同步 `.env` 中的 API 和模型设置
 
-## 下一步可扩展
+右侧主工作区可以：
+- 看当前阶段、轮次、最佳得分和最佳方案
+- 看方案详情和执行结果
+- 看论文预览
+- 看文件整理后的预览和下载
 
-- [ ] 论文撰写 agent（并行写 LaTeX 章节）
-- [ ] Token / 成本统计与预算硬截断
-- [ ] 引入 Gurobi / Pyomo 时的许可证检查
-- [ ] 评审 agent 的"反例自动构造"工具调用
-- [ ] 多轮间的方案 diff / 可视化看板
+## API 和模型设置
+
+默认情况下，系统会按 `.env` 或 `.env.example` 中的配置启动。
+
+如果你要改：
+- 可以直接修改 `.env`
+- 也可以在网页里打开“同步 `.env` 中的 API 与模型设置”后直接保存
+- 如果只是临时试别的接口，可以勾选“使用我自己的 API”再填写
+
+## 常见问题
+
+### 页面打不开怎么办？
+
+优先检查：
+- 电脑里是否装了 Python
+- 一键构建是否已经成功执行完
+- 8501 端口是否被其他程序占用
+
+### 我的数据和结果会放在哪里？
+
+- 上传文件会放到 `uploads/`
+- 每次运行结果会放到 `runs/`
+
+### 本地题解会不会被仓库误提交？
+
+`解题-ans1/` 和 `解题-ans2/` 现在是本地成果目录，只本地保留，不再同步到 git。
+
+## 更多说明
+
+如果你需要更详细的说明，请看：
+- [docs/advanced-usage.md](docs/advanced-usage.md)
+- [docs/architecture.md](docs/architecture.md)
+- [docs/rubric.md](docs/rubric.md)

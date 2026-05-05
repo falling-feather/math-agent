@@ -146,7 +146,13 @@ class Orchestrator:
         self._dump_report(report)
         self._write_status({
             "phase": "done", "stop_reason": stop_reason,
+            "iteration": len(best_per_iter),
+            "iter_best": (best_per_iter[-1] if best_per_iter else None),
+            "global_best_score": (global_best.score if global_best else None),
+            "global_best_agent": (global_best.agent_id if global_best else None),
             "best_score": (global_best.score if global_best else None),
+            "best_agent": (global_best.agent_id if global_best else None),
+            "best_approach": (global_best.approach if global_best else None),
         })
         return report
 

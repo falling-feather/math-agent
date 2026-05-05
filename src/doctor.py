@@ -24,12 +24,12 @@ def _load_dotenv(path: str = ".env") -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
 
 _load_dotenv()
 
-from src.config import ALL_MODELS, list_available_models, resolve_role_binding
+from src.config import get_all_models, list_available_models, resolve_role_binding
 from src.llm_client import LLMClient
 
 
@@ -40,13 +40,14 @@ def main() -> int:
 
     # 1) Key 扫描
     print("\n[1/3] 扫描已配置的 API key ...")
+    all_models = get_all_models()
     avail = list_available_models()
     if not avail:
         print("  ✗ 未检测到任何可用 key。请在 .env 中至少设置：")
-        for spec in ALL_MODELS.values():
+        for spec in all_models.values():
             print(f"      {spec.api_key_env}  -> {spec.name}")
         return 1
-    for spec in ALL_MODELS.values():
+    for spec in all_models.values():
         flag = "✓" if spec.is_available else "·"
         print(f"  {flag} {spec.name:15s}  ({spec.api_key_env})")
 

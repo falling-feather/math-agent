@@ -3,7 +3,8 @@ __pycache__/
 *.pyc
 .env
 runs/
+uploads/
 .vscode/
 .idea/
-题解-ans1/
-题解-ans2/
+解题-ans1/
+解题-ans2/

@@ -1,7 +1,0 @@
-{
-  "iterations": 2,
-  "stop_reason": "reached_max_iterations",
-  "best_score": 75.0,
-  "best_agent": "M3_mech",
-  "best_approach": "mechanistic"
-}
